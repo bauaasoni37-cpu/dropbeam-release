@@ -360,6 +360,27 @@ func (h *signalingHub) relay(from *peerClient, targetID string, signal json.RawM
 		return
 	}
 
+	if targetID == "*" {
+		h.mu.RLock()
+		room := h.rooms[roomID]
+		others := make([]*peerClient, 0, len(room))
+		for id, other := range room {
+			if id != from.id {
+				others = append(others, other)
+			}
+		}
+		h.mu.RUnlock()
+		msg := map[string]any{
+			"type":   "signal",
+			"fromId": from.id,
+			"signal": signal,
+		}
+		for _, other := range others {
+			other.sendJSON(msg)
+		}
+		return
+	}
+
 	h.mu.RLock()
 	room := h.rooms[roomID]
 	var target *peerClient
@@ -636,6 +657,23 @@ func main() {
 	var blobMu sync.Mutex
 	blobFiles := make(map[string]string)
 
+	// Periodically delete staged blobs older than 2 hours
+	go func() {
+		ticker := time.NewTicker(15 * time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			cutoff := time.Now().Add(-2 * time.Hour)
+			blobMu.Lock()
+			for id, p := range blobFiles {
+				if info, err := os.Stat(p); err != nil || info.ModTime().Before(cutoff) {
+					_ = os.Remove(p)
+					delete(blobFiles, id)
+				}
+			}
+			blobMu.Unlock()
+		}
+	}()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", handleWS)
 	mux.HandleFunc("/api/blob/", func(w http.ResponseWriter, r *http.Request) {
@@ -672,7 +710,23 @@ func main() {
 				http.NotFound(w, r)
 				return
 			}
+			if dlName := sanitizeText(r.URL.Query().Get("name"), 180); dlName != "" {
+				dlName = strings.NewReplacer(`"`, "_", `\`, "_", `/`, "_").Replace(dlName)
+				w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, dlName))
+			}
+			w.Header().Set("Cache-Control", "no-store")
 			http.ServeFile(w, r, dest)
+		case http.MethodDelete:
+			blobMu.Lock()
+			dest, ok := blobFiles[blobID]
+			if ok {
+				delete(blobFiles, blobID)
+			}
+			blobMu.Unlock()
+			if ok {
+				_ = os.Remove(dest)
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		default:
 			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		}
@@ -745,9 +799,8 @@ func main() {
 	}
 
 	srv := &http.Server{
-		Handler:      mux,
-		ReadTimeout:  30 * time.Second,
-		WriteTimeout: 30 * time.Second,
+		Handler:           mux,
+		ReadHeaderTimeout: 30 * time.Second,
 	}
 
 	localURL := fmt.Sprintf("http://localhost:%d", serverPort)

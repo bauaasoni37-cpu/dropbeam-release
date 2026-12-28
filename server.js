@@ -304,6 +304,66 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // API: disk-streamed blob staging for unlimited-size Mobile ↔ Laptop transfers
+  if (pathname.startsWith('/api/blob/')) {
+    const rawId = pathname.slice('/api/blob/'.length);
+    const blobId = rawId.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    if (!blobId) {
+      sendJson(res, 400, { error: 'Invalid blob ID' });
+      return;
+    }
+    const blobDir = path.join(os.tmpdir(), 'dropbeam_blobs');
+    fs.mkdirSync(blobDir, { recursive: true });
+    const filePath = path.join(blobDir, `${blobId}.bin`);
+
+    if (req.method === 'POST') {
+      let bytes = 0;
+      const wsStream = fs.createWriteStream(filePath);
+      req.on('data', (chunk) => { bytes += chunk.length; });
+      req.pipe(wsStream);
+      wsStream.on('finish', () => {
+        sendJson(res, 200, { ok: true, size: bytes });
+      });
+      wsStream.on('error', () => {
+        try { fs.unlinkSync(filePath); } catch {}
+        sendJson(res, 500, { error: 'Upload failed' });
+      });
+      return;
+    }
+
+    if (req.method === 'GET') {
+      if (!fs.existsSync(filePath)) {
+        sendJson(res, 404, { error: 'Blob not found' });
+        return;
+      }
+      const stat = fs.statSync(filePath);
+      const rawName = sanitizeText(parsedUrl.searchParams.get('name') || '', 180)
+        .replace(/["\\/]/g, '_');
+      const headers = {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': stat.size,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      };
+      if (rawName) {
+        headers['Content-Disposition'] = `attachment; filename="${rawName}"`;
+      }
+      res.writeHead(200, headers);
+      fs.createReadStream(filePath).pipe(res);
+      return;
+    }
+
+    if (req.method === 'DELETE') {
+      try { fs.unlinkSync(filePath); } catch {}
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    res.writeHead(405);
+    res.end('Method Not Allowed');
+    return;
+  }
+
   // API: health check
   if (pathname === '/api/health') {
     sendJson(res, 200, { ok: true, peers: getTotalPeers() });
@@ -491,6 +551,18 @@ wss.on('connection', (ws) => {
 
       case 'signal': {
         if (!client.roomId || typeof msg.targetId !== 'string') return;
+        if (msg.targetId === '*') {
+          broadcastToRoom(
+            client.roomId,
+            {
+              type: 'signal',
+              fromId: client.peerId,
+              signal: msg.signal,
+            },
+            client.peerId
+          );
+          return;
+        }
         const room = rooms.get(client.roomId);
         const target = room?.get(msg.targetId);
         if (!target || target.ws.readyState !== WebSocket.OPEN) return;

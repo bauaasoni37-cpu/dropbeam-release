@@ -210,7 +210,14 @@
 
       <!-- Text / Link Tab Panel -->
       <div id="panel-text" role="tabpanel" aria-labelledby="tab-text" class="tab-content" hidden>
-        <div class="text-share-box">
+        <div class="clipboard-bar">
+          <label class="checkbox-row">
+            <input type="checkbox" id="toggle-clipboard-sync" checked>
+            <span>Auto-sync clipboard with Mobile ↔ Laptop</span>
+          </label>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-clipboard-now">Send Clipboard to All</button>
+        </div>
+        <div class="text-share-box mt-xs">
           <label for="text-share-input" class="field-label" data-i18n="textShareLabel">Message, link, or clipboard text</label>
           <textarea id="text-share-input" rows="4" data-i18n-placeholder="textSharePlaceholder" placeholder="Type or paste any link, OTP, note, or snippet…"></textarea>
           <div class="text-share-footer">

@@ -18,13 +18,12 @@ DropBeam works between **any two devices** — not just Android + laptop:
 
 ## Key Features
 
-- **5 Platforms**: Android APK (with built-in Hotspot server), Windows `.exe`, macOS binary (Apple Silicon & Intel), Linux binary (`amd64` & `arm64`), and iOS SwiftUI + WKWebView app (with GitHub Actions unsigned `.ipa` workflow).
-- **100% Offline LAN / Hotspot WebRTC**: Uses `iceServers: []` LAN-only mode by default (zero internet required), plus optional STUN mode.
-- **Auto Hotspot & Wi-Fi Detection**: Automatically detects `Hotspot`, `Wi-Fi`, and `LAN` IPv4 addresses and generates **offline SVG QR codes** (`qrcode-bundle.js`).
-- **Fast Chunked Transfers**: `16 KB / 64 KB / 128 KB` chunking, backpressure flow control, live speed (`MB/s`), ETA, and **CRC32 integrity verification**.
-- **Multi-File, Folder & Text Sharing**: Drag-and-drop, file/folder picker, instant text/link/OTP sharing, and accept/decline prompts.
-- **Direct P2P Serverless Pairing**: Exchange Offer/Answer codes directly without relying on WebSocket signaling.
-- **English Default + Optional Hindi Toggle**: Starts in **English** with a one-click `हिं / EN` switcher in the top bar.
+- **5 Platforms**: Native React Native / Expo Android APK (zero WebView, built-in Hotspot server), Windows `.exe`, macOS binary (Apple Silicon & Intel), Linux binary (`amd64` & `arm64`), and iOS SwiftUI app (with GitHub Actions unsigned `.ipa`).
+- **Unlimited-Size Streaming Transfers (Mobile ↔ Laptop)**: Files stream straight to disk via `/api/blob/:id` (`POST` / `GET` with `Content-Disposition: attachment` and zero browser RAM buffering) — send multi-GB videos, APKs, ZIPs, and folders over Wi-Fi or Hotspot at full local speed.
+- **Live Copy-Paste / Clipboard Sync**: Copy text on **Mobile → Paste on Laptop**, or copy on **Laptop → Paste on Mobile** automatically via room broadcast (`targetId: "*"`) with auto-sync toggles and one-tap **Send Clipboard to All** buttons.
+- **Unified Mobile ↔ Desktop Protocol**: Native Expo mobile app and Windows/macOS/Linux desktop browsers share the exact same `/ws` + `/api/blob/` protocol (plus serverless WebRTC Direct P2P pairing fallback).
+- **100% Offline LAN / Hotspot**: Auto-detects `Hotspot`, `Wi-Fi`, and `LAN` IPv4 addresses and renders offline SVG QR codes.
+- **English Default + Optional Hindi Toggle**: Starts in **English** with a one-click `हिं / EN` switcher.
 
 ---
 

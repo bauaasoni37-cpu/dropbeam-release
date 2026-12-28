@@ -459,7 +459,11 @@ function connectWebSocket() {
       }
 
       case 'signal': {
-        rtc.handleSignal(msg.fromId, msg.signal);
+        if (msg.signal && typeof msg.signal === 'object' && typeof msg.signal.kind === 'string') {
+          handleRelaySignal(msg.fromId, msg.signal);
+        } else {
+          rtc.handleSignal(msg.fromId, msg.signal);
+        }
         break;
       }
 
@@ -641,7 +645,16 @@ function renderActiveTransfers() {
 
     const cancelBtn = li.querySelector('[data-cancel-batch]');
     if (cancelBtn) {
-      cancelBtn.addEventListener('click', () => rtc.cancelBatch(item.batchId));
+      cancelBtn.addEventListener('click', () => {
+        const rb = relayOutgoingBatches.get(item.batchId);
+        if (rb) {
+          rb.cancelled = true;
+          rb.resolveApproval?.(false);
+          try { rb.activeXhr?.abort(); } catch {}
+          wsRelay(rb.peerId, { kind: 'transfer-cancel', batchId: item.batchId });
+        }
+        rtc.cancelBatch(item.batchId);
+      });
     }
 
     list.append(li);
@@ -688,6 +701,13 @@ function addFileHistoryItem(info) {
     dlBtn.textContent = t('download');
     dlBtn.addEventListener('click', () => triggerDownload(info.blob, info.name));
     row.append(dlBtn);
+  } else if (info.direction === 'receive' && info.downloadUrl) {
+    const dlLink = document.createElement('a');
+    dlLink.className = 'btn btn-secondary btn-xs';
+    dlLink.href = info.downloadUrl;
+    dlLink.download = info.name || 'download';
+    dlLink.textContent = t('download');
+    row.append(dlLink);
   }
 
   li.append(row);
@@ -798,6 +818,299 @@ async function renderQrForUrl(url) {
   }
 }
 
+// ===== Unified Streaming Relay (/api/blob/) & Live Clipboard Sync =====
+const relayOutgoingBatches = new Map();
+let lastSyncedClipboard = '';
+
+function wsRelay(targetId, signal) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'signal', targetId, signal }));
+  }
+}
+
+async function syncClipboardText(text, showConfirmToast = false) {
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  if (!showConfirmToast && clean === lastSyncedClipboard) return;
+  lastSyncedClipboard = clean;
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+
+  wsRelay('*', {
+    kind: 'clipboard-sync',
+    id: safeUuid(),
+    text: clean.slice(0, 100000),
+    ts: Date.now(),
+  });
+  if (showConfirmToast) {
+    showToast('Clipboard synced to connected devices!');
+  }
+}
+
+async function handleIncomingClipboard(peerName, msg) {
+  const text = String(msg.text || '');
+  if (!text) return;
+  lastSyncedClipboard = text.trim();
+
+  let copied = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch {}
+
+  addTextHistoryItem({
+    id: msg.id || safeUuid(),
+    direction: 'receive',
+    peerName: `${peerName} • Clipboard`,
+    text,
+    ts: msg.ts || Date.now(),
+  });
+  if (prefs.sound) playChime();
+  showToast(copied ? `Clipboard synced from ${peerName} — ready to paste!` : `New clipboard text from ${peerName}`);
+}
+
+async function handleRelaySignal(fromId, signal) {
+  const peer = peersMap.get(fromId);
+  const peerName = peer?.name || 'Device';
+
+  switch (signal.kind) {
+    case 'clipboard-sync': {
+      await handleIncomingClipboard(peerName, signal);
+      break;
+    }
+    case 'text-message': {
+      addTextHistoryItem({
+        id: signal.id || safeUuid(),
+        direction: 'receive',
+        peerName,
+        text: signal.text || '',
+        ts: signal.ts || Date.now(),
+      });
+      if (prefs.sound) playChime();
+      showToast(t('textReceivedToast'));
+      break;
+    }
+    case 'file-offer': {
+      const files = Array.isArray(signal.files) ? signal.files : [];
+      const accepted =
+        prefs.autoAccept || trustedPeers.has(fromId)
+          ? true
+          : await promptIncomingBatch(fromId, files);
+      wsRelay(fromId, {
+        kind: 'file-response',
+        batchId: signal.batchId,
+        accepted,
+      });
+      break;
+    }
+    case 'file-response': {
+      const batch = relayOutgoingBatches.get(signal.batchId);
+      if (batch?.resolveApproval) {
+        batch.resolveApproval(Boolean(signal.accepted));
+      }
+      break;
+    }
+    case 'transfer-cancel': {
+      const batch = relayOutgoingBatches.get(signal.batchId);
+      if (batch) {
+        batch.cancelled = true;
+        batch.resolveApproval?.(false);
+        try { batch.activeXhr?.abort(); } catch {}
+      }
+      break;
+    }
+    case 'file-ready': {
+      // Stream directly to disk via native browser download (zero JS RAM buffering — supports multi-GB files!)
+      const dlUrl = `${signal.downloadPath || `/api/blob/${encodeURIComponent(signal.fileId)}`}?name=${encodeURIComponent(signal.name || 'download')}`;
+      const a = document.createElement('a');
+      a.href = dlUrl;
+      a.download = signal.name || 'download';
+      a.style.display = 'none';
+      document.body.append(a);
+      a.click();
+      a.remove();
+
+      addFileHistoryItem({
+        id: `${signal.batchId}:${signal.fileId}`,
+        batchId: signal.batchId,
+        peerId: fromId,
+        direction: 'receive',
+        name: signal.name || 'download',
+        size: Number(signal.size) || 0,
+        verified: true,
+        blob: null,
+        downloadUrl: dlUrl,
+      });
+      if (prefs.sound) playChime();
+      showToast(`${t('fileSavedToast')} ${signal.name || 'file'}`);
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+function uploadFileStreaming(file, fileId, batch, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    batch.activeXhr = xhr;
+    xhr.open('POST', `/api/blob/${encodeURIComponent(fileId)}`, true);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+
+    xhr.upload.onprogress = (e) => {
+      onProgress(e.loaded, e.total || file.size);
+    };
+    xhr.onload = () => {
+      batch.activeXhr = null;
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new Error(`Upload HTTP ${xhr.status}`));
+    };
+    xhr.onerror = () => {
+      batch.activeXhr = null;
+      reject(new Error('Network upload error'));
+    };
+    xhr.onabort = () => {
+      batch.activeXhr = null;
+      reject(new Error('Cancelled'));
+    };
+    xhr.send(file);
+  });
+}
+
+async function sendFilesUnified(peerId, fileList) {
+  if (peerId === rtc.manualPeerId) {
+    await rtc.sendFiles(peerId, fileList);
+    return;
+  }
+
+  const files = Array.from(fileList).filter((f) => f && f.size >= 0);
+  if (files.length === 0) return;
+
+  const batchId = safeUuid();
+  const metas = files.map((f) => ({
+    id: safeUuid(),
+    file: f,
+    name: f.name,
+    size: f.size,
+    mime: f.type || 'application/octet-stream',
+  }));
+  const totalSize = metas.reduce((s, m) => s + m.size, 0);
+  const batch = { batchId, peerId, cancelled: false, resolveApproval: null, activeXhr: null };
+  relayOutgoingBatches.set(batchId, batch);
+
+  const queueId = `${batchId}:queue`;
+  activeTransfers.set(queueId, {
+    id: queueId,
+    batchId,
+    peerId,
+    direction: 'send',
+    name: metas.length === 1 ? metas[0].name : `${metas.length} files`,
+    size: totalSize,
+    transferred: 0,
+    status: 'waiting',
+    speed: 0,
+    eta: 0,
+  });
+  renderActiveTransfers();
+
+  const accepted = await new Promise((resolve) => {
+    batch.resolveApproval = resolve;
+    wsRelay(peerId, {
+      kind: 'file-offer',
+      batchId,
+      files: metas.map((m) => ({ id: m.id, name: m.name, size: m.size, mime: m.mime })),
+    });
+  });
+
+  if (!accepted || batch.cancelled) {
+    relayOutgoingBatches.delete(batchId);
+    activeTransfers.set(queueId, {
+      ...activeTransfers.get(queueId),
+      status: batch.cancelled ? 'cancelled' : 'declined',
+    });
+    renderActiveTransfers();
+    showToast(batch.cancelled ? t('cancelled') : t('declinedToast'));
+    setTimeout(() => {
+      activeTransfers.delete(queueId);
+      renderActiveTransfers();
+    }, 2400);
+    return;
+  }
+
+  activeTransfers.delete(queueId);
+  renderActiveTransfers();
+
+  for (const m of metas) {
+    if (batch.cancelled) break;
+    const transferId = `${batchId}:${m.id}`;
+    const startTs = performance.now();
+    activeTransfers.set(transferId, {
+      id: transferId,
+      batchId,
+      peerId,
+      direction: 'send',
+      name: m.name,
+      size: m.size,
+      transferred: 0,
+      status: 'active',
+      speed: 0,
+      eta: 0,
+    });
+    renderActiveTransfers();
+
+    try {
+      await uploadFileStreaming(m.file, m.id, batch, (loaded, total) => {
+        const elapsed = Math.max((performance.now() - startTs) / 1000, 0.05);
+        const speed = loaded / elapsed;
+        const eta = speed > 0 ? Math.max(0, (total - loaded) / speed) : 0;
+        activeTransfers.set(transferId, {
+          id: transferId,
+          batchId,
+          peerId,
+          direction: 'send',
+          name: m.name,
+          size: total,
+          transferred: loaded,
+          status: 'active',
+          speed,
+          eta,
+        });
+        renderActiveTransfers();
+      });
+
+      wsRelay(peerId, {
+        kind: 'file-ready',
+        batchId,
+        fileId: m.id,
+        name: m.name,
+        size: m.size,
+        mime: m.mime,
+        downloadPath: `/api/blob/${m.id}`,
+      });
+
+      activeTransfers.delete(transferId);
+      renderActiveTransfers();
+      addFileHistoryItem({
+        id: transferId,
+        batchId,
+        peerId,
+        direction: 'send',
+        name: m.name,
+        size: m.size,
+        verified: true,
+      });
+      if (prefs.sound) playChime();
+    } catch {
+      activeTransfers.delete(transferId);
+      renderActiveTransfers();
+      if (!batch.cancelled) showToast(t('transferFailed'));
+    }
+  }
+  relayOutgoingBatches.delete(batchId);
+}
+
 // ===== File Sending Helpers =====
 async function handleFilesSelected(fileList) {
   if (!fileList || fileList.length === 0) return;
@@ -813,7 +1126,7 @@ async function handleFilesSelected(fileList) {
   }
 
   try {
-    await rtc.sendFiles(selectedPeerId, fileList);
+    await sendFilesUnified(selectedPeerId, fileList);
   } catch (err) {
     console.warn('Send files failed:', err);
   }
@@ -946,6 +1259,55 @@ function initUi() {
       textArea.focus();
     }
   });
+  // Live Clipboard Sync (Copy on Laptop -> Paste on Mobile & vice versa)
+  const clipSyncToggle = document.getElementById('toggle-clipboard-sync');
+  if (clipSyncToggle) {
+    clipSyncToggle.checked = loadPref('dropbeam-clip-sync', 'true') !== 'false';
+    clipSyncToggle.addEventListener('change', () => {
+      savePref('dropbeam-clip-sync', clipSyncToggle.checked);
+    });
+  }
+  const syncBtn = document.getElementById('btn-sync-clipboard-now');
+  if (syncBtn) {
+    syncBtn.addEventListener('click', async () => {
+      try {
+        const txt = await navigator.clipboard.readText();
+        if (txt && txt.trim()) {
+          await syncClipboardText(txt, true);
+        } else {
+          showToast(t('textEmptyToast'));
+        }
+      } catch {
+        const fallback = textArea.value.trim();
+        if (fallback) await syncClipboardText(fallback, true);
+        else showToast('Allow clipboard permission or paste in the box below.');
+      }
+    });
+  }
+  document.addEventListener('copy', () => {
+    if (clipSyncToggle && !clipSyncToggle.checked) return;
+    setTimeout(async () => {
+      try {
+        const sel = window.getSelection()?.toString() || '';
+        if (sel.trim()) {
+          await syncClipboardText(sel, false);
+        } else if (navigator.clipboard && window.isSecureContext) {
+          const txt = await navigator.clipboard.readText();
+          if (txt.trim()) await syncClipboardText(txt, false);
+        }
+      } catch {}
+    }, 60);
+  });
+  window.addEventListener('focus', async () => {
+    if (clipSyncToggle && !clipSyncToggle.checked) return;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        const txt = await navigator.clipboard.readText();
+        if (txt && txt.trim()) await syncClipboardText(txt, false);
+      }
+    } catch {}
+  });
+
   document.getElementById('btn-send-text').addEventListener('click', async () => {
     const text = textArea.value.trim();
     if (!text) {
@@ -963,7 +1325,14 @@ function initUi() {
       }
     }
     try {
-      const msg = await rtc.sendText(selectedPeerId, text);
+      const msg =
+        selectedPeerId === rtc.manualPeerId
+          ? await rtc.sendText(selectedPeerId, text)
+          : (() => {
+              const payload = { kind: 'text-message', id: safeUuid(), text, ts: Date.now() };
+              wsRelay(selectedPeerId, payload);
+              return payload;
+            })();
       const peer = peersMap.get(selectedPeerId);
       addTextHistoryItem({
         id: msg.id,

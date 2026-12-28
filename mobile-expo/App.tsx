@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   useColorScheme,
@@ -74,6 +76,12 @@ function DropBeamRoot() {
   const [copiedBanner, setCopiedBanner] = useState(false);
 
   const [textDraft, setTextDraft] = useState('');
+  const [clipSyncEnabled, setClipSyncEnabled] = useState(true);
+  const [syncNotice, setSyncNotice] = useState<string>('');
+  const lastClipRef = useRef<string>('');
+  const clipSyncRef = useRef(true);
+  clipSyncRef.current = clipSyncEnabled;
+
   const [transfers, setTransfers] = useState<Record<string, TransferItem>>({});
   const [history, setHistory] = useState<HistoryItem[]>([]);
 
@@ -85,6 +93,11 @@ function DropBeamRoot() {
   autoAcceptRef.current = settings.autoAccept;
 
   const clientRef = useRef<DropBeamClient | null>(null);
+
+  const flashNotice = useCallback((msg: string) => {
+    setSyncNotice(msg);
+    setTimeout(() => setSyncNotice((prev) => (prev === msg ? '' : prev)), 2800);
+  }, []);
 
   const refreshNetworkInfo = useCallback(async () => {
     const info = await clientRef.current?.fetchNetworkInfo();
@@ -128,6 +141,28 @@ function DropBeamRoot() {
           },
           ...prev,
         ]);
+        flashNotice(`Text received from ${peerName}`);
+      },
+      onClipboardReceived: async (peerName, text, ts) => {
+        if (!active || !text) return;
+        lastClipRef.current = text.trim();
+        try {
+          await Clipboard.setStringAsync(text);
+        } catch {}
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        setHistory((prev) => [
+          {
+            id: safeId(),
+            kind: 'text',
+            direction: 'receive',
+            peerName: `${peerName} • Clipboard`,
+            title: text,
+            text,
+            timestamp: ts,
+          },
+          ...prev,
+        ]);
+        flashNotice(`Clipboard synced from ${peerName} — ready to paste!`);
       },
       onIncomingOffer: (offer) => {
         if (autoAcceptRef.current) return Promise.resolve(true);
@@ -224,6 +259,45 @@ function DropBeamRoot() {
       deviceType: initialDevice.deviceType,
     });
   }, [settings.deviceName, initialDevice.os, initialDevice.deviceType]);
+
+  const pushClipboardNow = useCallback(
+    async (manual = false) => {
+      try {
+        const txt = (await Clipboard.getStringAsync()).trim();
+        if (!txt) {
+          if (manual) Alert.alert(tr(lang, 'appName'), 'Clipboard is empty.');
+          return;
+        }
+        if (!manual && txt === lastClipRef.current) return;
+        lastClipRef.current = txt;
+        clientRef.current?.sendClipboardToAll(txt);
+        if (manual) {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          flashNotice('Clipboard sent to laptop & nearby devices!');
+        }
+      } catch {}
+    },
+    [lang, flashNotice]
+  );
+
+  // Auto-push copied mobile text to laptop when app becomes active
+  useEffect(() => {
+    if (status !== 'online') return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && clipSyncRef.current) {
+        pushClipboardNow(false);
+      }
+    });
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active' && clipSyncRef.current) {
+        pushClipboardNow(false);
+      }
+    }, 1800);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [status, pushClipboardNow]);
 
   const selectedPeer = peers.find((p) => p.id === selectedPeerId) || null;
   const activeTransfersList = Object.values(transfers);
@@ -365,6 +439,15 @@ function DropBeamRoot() {
         </View>
       </View>
 
+      {syncNotice ? (
+        <View style={[styles.noticeBanner, { backgroundColor: theme.accentSoft, borderBottomColor: theme.border }]}>
+          <Ionicons name="checkmark-circle" size={16} color={theme.accent} />
+          <Text numberOfLines={2} style={[styles.noticeText, { color: theme.accent }]}>
+            {syncNotice}
+          </Text>
+        </View>
+      ) : null}
+
       {/* Main Content Area */}
       <KeyboardAvoidingView
         style={styles.flex}
@@ -483,6 +566,40 @@ function DropBeamRoot() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
+            {/* Live Mobile ↔ Laptop Clipboard Sync Card */}
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: theme.accentSoft, borderColor: theme.accent },
+              ]}
+            >
+              <View style={styles.cardHeader}>
+                <View style={styles.clipHeaderMeta}>
+                  <Ionicons name="clipboard-outline" size={18} color={theme.accent} />
+                  <Text numberOfLines={1} style={[styles.cardTitle, { color: theme.ink }]}>
+                    Live Clipboard Sync
+                  </Text>
+                </View>
+                <Switch
+                  value={clipSyncEnabled}
+                  onValueChange={setClipSyncEnabled}
+                  trackColor={{ false: theme.borderStrong, true: theme.accent }}
+                />
+              </View>
+              <Text style={[styles.clipHint, { color: theme.inkMuted }]}>
+                Copy on Mobile → Paste on Laptop, or copy on Laptop → Paste on Mobile automatically.
+              </Text>
+              <Pressable
+                onPress={() => pushClipboardNow(true)}
+                style={[styles.cardBtn, { backgroundColor: theme.accent }]}
+              >
+                <Ionicons name="sync-outline" size={16} color={theme.accentInk} />
+                <Text style={[styles.cardBtnText, { color: theme.accentInk }]}>
+                  Send Clipboard to All
+                </Text>
+              </Pressable>
+            </View>
+
             {/* Target Peer Selector */}
             <Pressable
               onPress={() => setActiveTab('nearby')}
@@ -968,5 +1085,29 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
+  },
+  noticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+  },
+  noticeText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  clipHeaderMeta: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  clipHint: {
+    fontSize: 12.5,
+    lineHeight: 18,
   },
 });

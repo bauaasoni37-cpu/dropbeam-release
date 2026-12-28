@@ -111,6 +111,8 @@ public class DropBeamLocalServer {
             int qIdx = rawTarget.indexOf('?');
             String path = qIdx >= 0 ? rawTarget.substring(0, qIdx) : rawTarget;
 
+            String query = qIdx >= 0 ? rawTarget.substring(qIdx + 1) : "";
+
             Map<String, String> headers = new HashMap<>();
             String line;
             while ((line = readLine(in)) != null && !line.isEmpty()) {
@@ -139,7 +141,11 @@ public class DropBeamLocalServer {
                 if ("POST".equals(method)) {
                     handleBlobUpload(in, out, headers, blobId);
                 } else if ("GET".equals(method)) {
-                    handleBlobDownload(out, blobId);
+                    handleBlobDownload(out, blobId, extractQueryParam(query, "name"));
+                } else if ("DELETE".equals(method)) {
+                    File f = stagedBlobs.remove(blobId);
+                    if (f != null) { try { f.delete(); } catch (Exception ignored) {} }
+                    sendJson(out, 200, "OK", "{\\"ok\\":true}");
                 } else {
                     sendPlain(out, 405, "Method Not Allowed", "Method Not Allowed");
                 }
@@ -151,6 +157,19 @@ public class DropBeamLocalServer {
         } catch (Exception e) {
             try { socket.close(); } catch (IOException ignored) {}
         }
+    }
+
+    private String extractQueryParam(String query, String key) {
+        if (query == null || query.isEmpty()) return "";
+        for (String pair : query.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq > 0 && key.equals(pair.substring(0, eq))) {
+                try {
+                    return URLDecoder.decode(pair.substring(eq + 1), "UTF-8").replaceAll("[\\\\\\\\/:*?\\"<>|]", "_");
+                } catch (Exception ignored) {}
+            }
+        }
+        return "";
     }
 
     private void handleBlobUpload(InputStream in, OutputStream out, Map<String, String> headers, String blobId) throws IOException {
@@ -183,17 +202,21 @@ public class DropBeamLocalServer {
         sendJson(out, 200, "OK", "{\\"ok\\":true,\\"size\\":" + written + "}");
     }
 
-    private void handleBlobDownload(OutputStream out, String blobId) throws IOException {
+    private void handleBlobDownload(OutputStream out, String blobId, String downloadName) throws IOException {
         File target = stagedBlobs.get(blobId);
         if (target == null || !target.exists()) {
             sendPlain(out, 404, "Not Found", "Blob not found");
             return;
         }
         long len = target.length();
+        String disp = (downloadName != null && !downloadName.isEmpty())
+            ? ("Content-Disposition: attachment; filename=\\"" + downloadName + "\\"\\r\\n")
+            : "";
         String resp =
             "HTTP/1.1 200 OK\\r\\n" +
             "Content-Type: application/octet-stream\\r\\n" +
             "Content-Length: " + len + "\\r\\n" +
+            disp +
             "Cache-Control: no-store\\r\\n" +
             "Connection: close\\r\\n\\r\\n";
         out.write(resp.getBytes(StandardCharsets.US_ASCII));
@@ -436,14 +459,22 @@ public class DropBeamLocalServer {
                 broadcast(client.roomId, upd.toString(), client.peerId);
             } else if ("signal".equals(type) && client.roomId != null) {
                 String targetId = msg.optString("targetId", "");
-                ConcurrentHashMap<String, PeerClient> room = rooms.get(client.roomId);
-                PeerClient target = room != null ? room.get(targetId) : null;
-                if (target != null) {
+                if ("*".equals(targetId)) {
                     JSONObject out = new JSONObject();
                     out.put("type", "signal");
                     out.put("fromId", client.peerId);
                     out.put("signal", msg.opt("signal"));
-                    target.sendText(out.toString());
+                    broadcast(client.roomId, out.toString(), client.peerId);
+                } else {
+                    ConcurrentHashMap<String, PeerClient> room = rooms.get(client.roomId);
+                    PeerClient target = room != null ? room.get(targetId) : null;
+                    if (target != null) {
+                        JSONObject out = new JSONObject();
+                        out.put("type", "signal");
+                        out.put("fromId", client.peerId);
+                        out.put("signal", msg.opt("signal"));
+                        target.sendText(out.toString());
+                    }
                 }
             }
         } catch (JSONException ignored) {}

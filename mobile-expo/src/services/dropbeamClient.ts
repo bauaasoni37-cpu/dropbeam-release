@@ -14,6 +14,7 @@ export interface ClientCallbacks {
   onStatusChange: (status: 'connecting' | 'online' | 'offline') => void;
   onPeersChange: (peers: PeerInfo[]) => void;
   onTextReceived: (peerName: string, text: string, ts: number) => void;
+  onClipboardReceived: (peerName: string, text: string, ts: number) => void;
   onIncomingOffer: (offer: IncomingOffer) => Promise<boolean>;
   onTransferUpdate: (update: {
     id: string;
@@ -211,6 +212,11 @@ export class DropBeamClient {
     const peer = this.peers.get(fromId);
     const peerName = peer?.name || 'Device';
 
+    if (signal.kind === 'clipboard-sync') {
+      this.cb.onClipboardReceived(peerName, String(signal.text || ''), Number(signal.ts) || Date.now());
+      return;
+    }
+
     if (signal.kind === 'text-message') {
       this.cb.onTextReceived(peerName, String(signal.text || ''), Number(signal.ts) || Date.now());
       return;
@@ -253,6 +259,15 @@ export class DropBeamClient {
     if (signal.kind === 'file-ready') {
       await this._downloadReceivedFile(fromId, peerName, signal);
     }
+  }
+
+  sendClipboardToAll(text: string) {
+    this._relay('*', {
+      kind: 'clipboard-sync',
+      id: safeId(),
+      text: text.slice(0, 100000),
+      ts: Date.now(),
+    });
   }
 
   sendText(peerId: string, text: string) {
@@ -456,7 +471,7 @@ export class DropBeamClient {
     const name = String(signal.name || 'dropbeam-file').replace(/[\\/:*?"<>|]/g, '_');
     const size = Number(signal.size) || 0;
     const mime = String(signal.mime || 'application/octet-stream');
-    const downloadUrl = `${this.serverUrl}${signal.downloadPath || `/api/blob/${signal.fileId}`}`;
+    const downloadUrl = `${this.serverUrl}${signal.downloadPath || `/api/blob/${signal.fileId}`}?name=${encodeURIComponent(name)}`;
     const startTs = Date.now();
 
     this.cb.onTransferUpdate({
