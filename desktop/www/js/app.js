@@ -12,7 +12,19 @@ const prefs = {
   chunkSize: Number(loadPref('dropbeam-chunk-size', '65536')) || 65536,
   autoAccept: loadPref('dropbeam-auto-accept', 'false') === 'true',
   sound: loadPref('dropbeam-sound', 'true') !== 'false',
-  room: loadPref('dropbeam-room', 'local') || 'local',
+  room: (() => {
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get('room');
+      if (fromUrl) {
+        const cleaned = fromUrl.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
+        if (cleaned) {
+          localStorage.setItem('dropbeam-room', cleaned);
+          return cleaned;
+        }
+      }
+    } catch {}
+    return loadPref('dropbeam-room', 'local') || 'local';
+  })(),
 };
 
 function loadPref(key, fallback) {
@@ -795,16 +807,22 @@ async function loadNetworkInfo() {
 
 async function renderQrForUrl(url) {
   const container = document.getElementById('qr-container');
-  document.getElementById('dialog-url-code').textContent = url;
+  let pairUrl = url;
   try {
-    const res = await fetch(`/api/qr?url=${encodeURIComponent(url)}`);
+    const u = new URL(url);
+    u.searchParams.set('room', prefs.room || 'local');
+    pairUrl = u.toString();
+  } catch {}
+  document.getElementById('dialog-url-code').textContent = pairUrl;
+  try {
+    const res = await fetch(`/api/qr?url=${encodeURIComponent(pairUrl)}`);
     if (!res.ok) throw new Error('QR fetch failed');
     const svg = await res.text();
     container.innerHTML = svg;
   } catch {
     try {
       if (window.DropBeamQR && typeof window.DropBeamQR.toString === 'function') {
-        const svg = await window.DropBeamQR.toString(url, {
+        const svg = await window.DropBeamQR.toString(pairUrl, {
           type: 'svg',
           margin: 1,
           errorCorrectionLevel: 'M',
@@ -814,7 +832,7 @@ async function renderQrForUrl(url) {
         return;
       }
     } catch {}
-    container.innerHTML = `<div class="qr-loading">${escapeHtml(url)}</div>`;
+    container.innerHTML = `<div class="qr-loading">${escapeHtml(pairUrl)}</div>`;
   }
 }
 
@@ -1359,10 +1377,133 @@ function initUi() {
     document.getElementById('btn-clear-history').hidden = true;
   });
 
-  // Interface select in QR modal
-  document.getElementById('interface-select').addEventListener('change', (e) => {
-    const url = e.target.value;
-    renderQrForUrl(url);
+  // Interface select & Show/Scan QR tabs in QR modal
+  const interfaceSel = document.getElementById('interface-select');
+  interfaceSel.addEventListener('change', (e) => {
+    renderQrForUrl(e.target.value);
+  });
+
+  const connectDialog = document.getElementById('dialog-connect');
+  const tabQrShow = document.getElementById('tab-qr-show');
+  const tabQrScan = document.getElementById('tab-qr-scan');
+  const panelQrShow = document.getElementById('panel-qr-show');
+  const panelQrScan = document.getElementById('panel-qr-scan');
+  const scanVideo = document.getElementById('qr-scan-video');
+  const scanStatus = document.getElementById('qr-scan-status');
+  const btnStartScan = document.getElementById('btn-start-scan');
+  const btnStopScan = document.getElementById('btn-stop-scan');
+  let scanStream = null;
+  let scanLoopTimer = null;
+
+  const stopCameraScan = () => {
+    if (scanLoopTimer) {
+      clearInterval(scanLoopTimer);
+      scanLoopTimer = null;
+    }
+    if (scanStream) {
+      scanStream.getTracks().forEach((tr) => tr.stop());
+      scanStream = null;
+    }
+    if (scanVideo) {
+      scanVideo.srcObject = null;
+      scanVideo.hidden = true;
+    }
+    if (btnStartScan) btnStartScan.hidden = false;
+    if (btnStopScan) btnStopScan.hidden = true;
+  };
+
+  const navigateOrJoinPairUrl = (raw) => {
+    const text = (raw || '').trim();
+    const candidate = /^https?:\/\//i.test(text)
+      ? text
+      : /^\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?(?:\/.*)?$/.test(text)
+      ? `http://${text}`
+      : '';
+    if (!candidate) {
+      showToast('Enter a valid DropBeam URL (e.g. http://192.168.43.1:3456)');
+      return;
+    }
+    try {
+      const target = new URL(candidate);
+      if (target.protocol !== 'http:' && target.protocol !== 'https:') throw new Error('bad');
+      stopCameraScan();
+      if (target.origin === window.location.origin) {
+        const roomParam = target.searchParams.get('room');
+        if (roomParam) {
+          document.getElementById('room-input').value = roomParam;
+          applyRoom();
+        }
+        connectDialog.close();
+        showToast('Connected to room!');
+      } else {
+        window.location.href = target.toString();
+      }
+    } catch {
+      showToast('Invalid DropBeam QR or URL.');
+    }
+  };
+
+  if (tabQrShow && tabQrScan) {
+    const setQrTab = (which) => {
+      const show = which === 'show';
+      tabQrShow.setAttribute('aria-selected', String(show));
+      tabQrScan.setAttribute('aria-selected', String(!show));
+      panelQrShow.hidden = !show;
+      panelQrScan.hidden = show;
+      if (show) stopCameraScan();
+    };
+    tabQrShow.addEventListener('click', () => setQrTab('show'));
+    tabQrScan.addEventListener('click', () => setQrTab('scan'));
+  }
+
+  if (btnStartScan && btnStopScan) {
+    btnStartScan.addEventListener('click', async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        scanStatus.textContent = 'Camera scanning requires HTTPS or localhost. Paste the Join URL below instead.';
+        return;
+      }
+      if (!('BarcodeDetector' in window)) {
+        scanStatus.textContent = 'Live QR scan works in Chrome/Edge. On this browser, paste the Join URL below.';
+        return;
+      }
+      try {
+        scanStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+        });
+        scanVideo.srcObject = scanStream;
+        scanVideo.hidden = false;
+        await scanVideo.play();
+        btnStartScan.hidden = true;
+        btnStopScan.hidden = false;
+        scanStatus.textContent = 'Point webcam at the other device’s DropBeam QR code…';
+        const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+        scanLoopTimer = setInterval(async () => {
+          try {
+            const codes = await detector.detect(scanVideo);
+            if (codes?.length && codes[0].rawValue) {
+              navigateOrJoinPairUrl(codes[0].rawValue);
+            }
+          } catch {}
+        }, 350);
+      } catch {
+        scanStatus.textContent = 'Could not access camera. Paste the Join URL below.';
+        stopCameraScan();
+      }
+    });
+    btnStopScan.addEventListener('click', stopCameraScan);
+  }
+
+  const pairBtn = document.getElementById('btn-pair-url-go');
+  const pairInput = document.getElementById('input-pair-url');
+  if (pairBtn && pairInput) {
+    pairBtn.addEventListener('click', () => navigateOrJoinPairUrl(pairInput.value));
+    pairInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') navigateOrJoinPairUrl(pairInput.value);
+    });
+  }
+  connectDialog.addEventListener('close', () => {
+    stopCameraScan();
+    connectDialog.returnValue = '';
   });
 
   // Settings dialog hydration & save

@@ -268,6 +268,12 @@
       </button>
     </div>
     <div class="dialog-body">
+      <div class="tab-bar qr-mode-tabs" role="tablist" aria-label="QR mode">
+        <button type="button" role="tab" id="tab-qr-show" class="tab-btn" aria-selected="true" aria-controls="panel-qr-show">Show QR</button>
+        <button type="button" role="tab" id="tab-qr-scan" class="tab-btn" aria-selected="false" aria-controls="panel-qr-scan">Scan QR / Connect</button>
+      </div>
+
+      <div id="panel-qr-show" role="tabpanel" aria-labelledby="tab-qr-show">
       <div class="qr-layout">
         <div class="qr-frame" id="qr-container" aria-label="QR code to open DropBeam">
           <div class="qr-loading" data-i18n="qrLoading">Generating QR…</div>
@@ -294,7 +300,7 @@
         </div>
       </div>
 
-      <div class="os-guide-grid">
+      <div class="os-guide-grid mt-sm">
         <div class="os-guide">
           <strong>Android</strong>
           <span data-i18n="guideAndroid">Scan QR with Camera → Open in Chrome → "Add to Home screen" to install as an app.</span>
@@ -310,6 +316,25 @@
         <div class="os-guide">
           <strong>Linux</strong>
           <span data-i18n="guideLinux">Open the URL in Firefox/Chrome or run ./start-linux-mac.sh in Terminal.</span>
+        </div>
+      </div>
+      </div>
+
+      <div id="panel-qr-scan" role="tabpanel" aria-labelledby="tab-qr-scan" hidden>
+        <div class="scanner-box">
+          <video id="qr-scan-video" class="scanner-video" playsinline muted hidden></video>
+          <p id="qr-scan-status" class="hint-text">Use your webcam to scan another device’s DropBeam QR code, or paste its join URL below.</p>
+          <div class="btn-group mt-xs">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-start-scan">Start Camera Scan</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-stop-scan" hidden>Stop Camera</button>
+          </div>
+        </div>
+        <div class="field-group mt-sm">
+          <label for="input-pair-url" class="field-label">Or paste DropBeam Join URL</label>
+          <div class="copy-row">
+            <input id="input-pair-url" type="url" class="input-text" placeholder="http://192.168.43.1:3456/?room=local">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-pair-url-go">Connect</button>
+          </div>
         </div>
       </div>
     </div>

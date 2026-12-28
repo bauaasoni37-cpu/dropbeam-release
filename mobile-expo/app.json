@@ -29,7 +29,8 @@
         "INTERNET",
         "ACCESS_NETWORK_STATE",
         "ACCESS_WIFI_STATE",
-        "WAKE_LOCK"
+        "WAKE_LOCK",
+        "CAMERA"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -38,6 +39,12 @@
     },
     "plugins": [
       "expo-sharing",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow DropBeam to scan QR codes to pair with nearby devices over Wi-Fi and Hotspot."
+        }
+      ],
       "./plugins/withDropBeamNative"
     ]
   }

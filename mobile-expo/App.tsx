@@ -41,7 +41,7 @@ import { DropBeamClient } from './src/services/dropbeamClient';
 import { RadarView } from './src/components/RadarView';
 import { PeerRow } from './src/components/PeerRow';
 import { TransferCard } from './src/components/TransferCard';
-import { QrConnectModal } from './src/components/QrConnectModal';
+import { QrConnectModal, type QrModalMode } from './src/components/QrConnectModal';
 import { IncomingModal } from './src/components/IncomingModal';
 import { SettingsModal } from './src/components/SettingsModal';
 
@@ -86,6 +86,7 @@ function DropBeamRoot() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
 
   const [qrOpen, setQrOpen] = useState(false);
+  const [qrMode, setQrMode] = useState<QrModalMode>('show');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [incomingOffer, setIncomingOffer] = useState<IncomingOffer | null>(null);
   const incomingResolverRef = useRef<((accepted: boolean) => void) | null>(null);
@@ -423,7 +424,20 @@ function DropBeamRoot() {
 
         <View style={styles.topActions}>
           <Pressable
-            onPress={() => setQrOpen(true)}
+            onPress={() => {
+              setQrMode('scan');
+              setQrOpen(true);
+            }}
+            style={[styles.iconAction, { backgroundColor: theme.accent }]}
+            accessibilityLabel={tr(lang, 'scanQr')}
+          >
+            <Ionicons name="scan-outline" size={19} color={theme.accentInk} />
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setQrMode('show');
+              setQrOpen(true);
+            }}
             style={[styles.iconAction, { backgroundColor: theme.accentSoft }]}
             accessibilityLabel={tr(lang, 'showQr')}
           >
@@ -530,30 +544,47 @@ function DropBeamRoot() {
 
               <View style={styles.cardBtnRow}>
                 <Pressable
-                  onPress={handleCopyUrl}
-                  style={[
-                    styles.cardBtn,
-                    { backgroundColor: theme.surfaceMuted, borderColor: theme.borderStrong, borderWidth: 1 },
-                  ]}
+                  onPress={() => {
+                    setQrMode('scan');
+                    setQrOpen(true);
+                  }}
+                  style={[styles.cardBtn, { backgroundColor: theme.accent }]}
                 >
-                  <Ionicons
-                    name={copiedBanner ? 'checkmark' : 'copy-outline'}
-                    size={16}
-                    color={theme.ink}
-                  />
-                  <Text style={[styles.cardBtnText, { color: theme.ink }]}>
-                    {copiedBanner ? tr(lang, 'copied') : tr(lang, 'copyUrl')}
+                  <Ionicons name="scan-outline" size={16} color={theme.accentInk} />
+                  <Text style={[styles.cardBtnText, { color: theme.accentInk }]}>
+                    {tr(lang, 'scanQr')}
                   </Text>
                 </Pressable>
 
                 <Pressable
-                  onPress={() => setQrOpen(true)}
-                  style={[styles.cardBtn, { backgroundColor: theme.accent }]}
+                  onPress={() => {
+                    setQrMode('show');
+                    setQrOpen(true);
+                  }}
+                  style={[
+                    styles.cardBtn,
+                    { backgroundColor: theme.accentSoft, borderColor: theme.accent, borderWidth: 1 },
+                  ]}
                 >
-                  <Ionicons name="qr-code-outline" size={16} color={theme.accentInk} />
-                  <Text style={[styles.cardBtnText, { color: theme.accentInk }]}>
+                  <Ionicons name="qr-code-outline" size={16} color={theme.accent} />
+                  <Text style={[styles.cardBtnText, { color: theme.accent }]}>
                     {tr(lang, 'showQr')}
                   </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={handleCopyUrl}
+                  style={[
+                    styles.cardBtnIconOnly,
+                    { backgroundColor: theme.surfaceMuted, borderColor: theme.borderStrong, borderWidth: 1 },
+                  ]}
+                  accessibilityLabel={tr(lang, 'copyUrl')}
+                >
+                  <Ionicons
+                    name={copiedBanner ? 'checkmark' : 'copy-outline'}
+                    size={17}
+                    color={theme.ink}
+                  />
                 </Pressable>
               </View>
             </View>
@@ -852,10 +883,21 @@ function DropBeamRoot() {
 
       <QrConnectModal
         visible={qrOpen}
+        initialMode={qrMode}
         theme={theme}
         lang={lang}
         primaryUrl={primaryJoinUrl}
+        room={settings.room}
         interfaces={interfaces}
+        onPair={({ serverUrl, room }) => {
+          setSettings((prev) => ({
+            ...prev,
+            serverUrl,
+            room: room || prev.room,
+          }));
+          setActiveTab('nearby');
+          flashNotice(`${tr(lang, 'qrConnected')} ${serverUrl.replace(/^https?:\/\//i, '')}`);
+        }}
         onClose={() => setQrOpen(false)}
       />
 
@@ -983,6 +1025,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   cardBtnText: { fontSize: 13.5, fontWeight: '700' },
+  cardBtnIconOnly: {
+    width: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 11,
+    borderRadius: 12,
+  },
   targetBanner: {
     flexDirection: 'row',
     alignItems: 'center',

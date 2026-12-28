@@ -60,3 +60,53 @@ export function toWsUrl(httpUrl: string): string {
   }
   return httpUrl.replace(/^http:\/\//i, 'ws://') + '/ws';
 }
+
+export function buildPairUrl(baseUrl: string, room: string): string {
+  const cleanBase = normalizeServerUrl(baseUrl).replace(/\/+$/, '');
+  const cleanRoom = sanitizeRoom(room);
+  if (!cleanBase) return '';
+  return `${cleanBase}/?room=${encodeURIComponent(cleanRoom)}`;
+}
+
+export function parseDropBeamQr(raw: string): { serverUrl: string; room?: string } | null {
+  const text = (raw || '').trim();
+  if (!text || text.length > 512) return null;
+
+  // Support optional JSON payload
+  if (text.startsWith('{')) {
+    try {
+      const obj = JSON.parse(text);
+      if (obj && typeof obj.url === 'string') {
+        const parsed = parseDropBeamQr(obj.url);
+        if (!parsed) return null;
+        return {
+          serverUrl: parsed.serverUrl,
+          room: typeof obj.room === 'string' ? sanitizeRoom(obj.room) : parsed.room,
+        };
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  // Allow bare IP:port like 192.168.43.1:3456
+  const candidate = /^https?:\/\//i.test(text)
+    ? text
+    : /^\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?(?:\/.*)?$/.test(text)
+    ? `http://${text}`
+    : '';
+  if (!candidate) return null;
+
+  try {
+    const u = new URL(candidate);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    const serverUrl = `${u.protocol}//${u.host}`;
+    const roomParam = u.searchParams.get('room');
+    return {
+      serverUrl,
+      room: roomParam ? sanitizeRoom(roomParam) : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
