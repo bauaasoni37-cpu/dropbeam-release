@@ -1,0 +1,24 @@
+name: DropBeam
+options:
+  bundleIdPrefix: app.dropbeam
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: 16.0
+    SWIFT_VERSION: 5.9
+targets:
+  DropBeam:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: DropBeam
+      - path: www
+        type: folder
+    info:
+      path: DropBeam/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dropbeam.ios
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""

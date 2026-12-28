@@ -1,0 +1,253 @@
+const STRINGS = {
+  hi: {
+    brandSub: 'WebRTC लोकल शेयर',
+    statusConnecting: 'कनेक्ट हो रहा है…',
+    statusOnline: 'ऑनलाइन',
+    statusOffline: 'ऑफ़लाइन',
+    navManualPair: 'Direct P2P',
+    navConnect: 'QR कनेक्ट',
+    heroTitle: 'आस-पास के डिवाइस',
+    heroSub: 'एक ही Wi-Fi या Hotspot पर Android, Windows, macOS और Linux के बीच सीधी WebRTC फ़ाइल शेयरिंग।',
+    roomLabel: 'रूम कोड',
+    radarEmpty: 'दूसरा डिवाइस जोड़ने के लिए वही Wi-Fi/Hotspot खोलें और QR स्कैन करें।',
+    connectedPeersLabel: 'उपलब्ध डिवाइस',
+    networkDetecting: 'LAN / Hotspot',
+    copyBtn: 'कॉपी',
+    showQrBtn: 'QR दिखाएँ',
+    iceLanOnly: 'ऑफ़लाइन LAN मोड',
+    iceWithStun: 'LAN + STUN मोड',
+    transferTitle: 'फ़ाइल और टेक्स्ट भेजें',
+    selectPeerHint: 'भेजने के लिए कोई डिवाइस चुनें',
+    sendingTo: 'लक्ष्य डिवाइस:',
+    allPeersReady: 'डिवाइस जुड़ा है',
+    installApp: 'ऐप इंस्टॉल करें',
+    tabFiles: 'फ़ाइलें',
+    tabText: 'टेक्स्ट / लिंक',
+    dropTitle: 'फ़ाइलें यहाँ खींचें या चुनने के लिए टैप करें',
+    dropHint: 'फ़ोटो, वीडियो, APK, PDF, ZIP — कोई साइज़ लिमिट नहीं • एंड-टू-एंड एन्क्रिप्टेड P2P',
+    pickFilesBtn: 'फ़ाइलें चुनें',
+    pickFolderBtn: 'फ़ोल्डर चुनें',
+    textShareLabel: 'मैसेज, लिंक या क्लिपबोर्ड टेक्स्ट',
+    textSharePlaceholder: 'कोई भी लिंक, OTP, नोट या टेक्स्ट लिखें या पेस्ट करें…',
+    pasteBtn: 'पेस्ट',
+    sendTextBtn: 'टेक्स्ट भेजें',
+    activeTransfers: 'सक्रिय ट्रांसफ़र',
+    historyTitle: 'इतिहास और प्राप्त आइटम',
+    clearHistory: 'साफ़ करें',
+    historyEmpty: 'अभी कोई फ़ाइल या टेक्स्ट ट्रांसफ़र नहीं हुआ है।',
+    connectDialogTitle: 'Wi-Fi / Hotspot से कनेक्ट करें',
+    qrLoading: 'QR बन रहा है…',
+    selectInterface: 'नेटवर्क इंटरफ़ेस चुनें',
+    joinUrlLabel: 'जॉइन लिंक (दूसरे डिवाइस के ब्राउज़र में खोलें)',
+    hotspotTip: 'इंटरनेट की ज़रूरत नहीं! किसी एक फ़ोन या लैपटॉप का Hotspot चालू करें, दूसरे डिवाइस को उसी Wi-Fi से जोड़ें और ऊपर दिया QR कोड स्कैन करें।',
+    guideAndroid: 'कैमरे से QR स्कैन करें → Chrome में खोलें → "Add to Home screen" से ऐप की तरह इंस्टॉल करें।',
+    guideWindows: 'वही Wi-Fi/Hotspot चुनें और Edge/Chrome में ऊपर दिया URL खोलें (जरूरत हो तो Firewall में पोर्ट 3456 Allow करें)।',
+    guideMac: 'Safari या Chrome में URL खोलें। AirDrop की तरह तुरंत P2P शेयरिंग शुरू हो जाएगी।',
+    guideLinux: 'Firefox/Chrome में URL खोलें या टर्मिनल में ./start-linux-mac.sh चलाएँ।',
+    incomingTitle: 'नई फ़ाइल प्राप्त हो रही है',
+    autoAcceptThis: 'इस सत्र में इस डिवाइस से ऑटो-एक्सेप्ट करें',
+    declineBtn: 'अस्वीकार करें',
+    acceptBtn: 'स्वीकार करें',
+    settingsTitle: 'सेटिंग्स',
+    settingDeviceName: 'आपका डिवाइस नाम',
+    settingIceMode: 'WebRTC कनेक्शन मोड',
+    iceOptionLan: 'केवल LAN / Hotspot (100% ऑफ़लाइन, सबसे तेज़)',
+    iceOptionStun: 'LAN + STUN (इंटरनेट के साथ अलग नेटवर्क सपोर्ट)',
+    settingChunkSize: 'ट्रांसफ़र चंक साइज़',
+    settingTheme: 'थीम',
+    themeSystem: 'सिस्टम',
+    themeLight: 'लाइट',
+    themeDark: 'डार्क',
+    settingAutoAccept: 'आने वाली फ़ाइलें बिना पूछे ऑटो-सेव करें',
+    settingSound: 'ट्रांसफ़र पूरा होने पर हल्की ध्वनि',
+    cancelBtn: 'रद्द करें',
+    saveBtn: 'सेव करें',
+    manualTitle: 'डायरेक्ट P2P पेयरिंग (बिना सर्वर)',
+    manualIntro: 'अगर WebSocket सिग्नलिंग उपलब्ध न हो, तो दो डिवाइस सीधे Offer/Answer कोड एक्सचेंज करके WebRTC से जुड़ सकते हैं।',
+    manualStep1: '1. Sender (ऑफ़र बनाएँ)',
+    createOfferBtn: 'ऑफ़र कोड बनाएँ',
+    manualStep2: '2. Receiver (ऑफ़र पेस्ट करें और Answer बनाएँ)',
+    acceptOfferBtn: 'Answer कोड बनाएँ',
+    manualStep3: '3. Sender (Answer पेस्ट करके कनेक्ट करें)',
+    connectPeerBtn: 'कनेक्ट करें',
+    copied: 'कॉपी हो गया',
+    copyFailed: 'कॉपी नहीं हुआ',
+    sent: 'भेजा गया',
+    received: 'प्राप्त',
+    download: 'डाउनलोड',
+    verified: 'CRC वेरिफ़ाइड',
+    mismatch: 'चेकसम अलग',
+    cancelled: 'रद्द हुआ',
+    waitingApproval: 'स्वीकृति का इंतज़ार…',
+    connectingPeer: 'P2P कनेक्ट हो रहा है…',
+    noPeerSelectedToast: 'पहले राडार से एक डिवाइस चुनें!',
+    textEmptyToast: 'कृपया भेजने के लिए कुछ लिखें।',
+    textSentToast: 'टेक्स्ट भेज दिया गया!',
+    textReceivedToast: 'नया टेक्स्ट मिला!',
+    declinedToast: 'दूसरे डिवाइस ने फ़ाइल अस्वीकार कर दी।',
+    settingsSavedToast: 'सेटिंग्स सेव हो गईं।',
+    roomJoinedToast: 'रूम बदल दिया गया:',
+    fileSavedToast: 'फ़ाइल प्राप्त हो गई:',
+    manualConnected: 'Direct P2P कनेक्ट हो गया! अब आप फ़ाइल भेज सकते हैं।',
+    manualError: 'कोड मान्य नहीं है। कृपया पूरा Offer/Answer कोड पेस्ट करें।',
+    manualGathering: 'ICE कैंडिडेट इकट्ठे हो रहे हैं…',
+    directPeerName: 'Direct P2P डिवाइस',
+    filesCount: 'फ़ाइलें',
+    totalSize: 'कुल साइज़',
+    openLink: 'लिंक खोलें',
+    statusOnlineCount: 'डिवाइस ऑनलाइन',
+    peerDisconnected: 'डिवाइस डिस्कनेक्ट हो गया।',
+    transferFailed: 'ट्रांसफ़र विफल हुआ।',
+    rtcStateConnected: 'P2P तैयार',
+    rtcStateConnecting: 'जुड़ रहा है…',
+    rtcStateIdle: 'उपलब्ध',
+  },
+  en: {
+    brandSub: 'WebRTC Local Share',
+    statusConnecting: 'Connecting…',
+    statusOnline: 'Online',
+    statusOffline: 'Offline',
+    navManualPair: 'Direct P2P',
+    navConnect: 'QR Connect',
+    heroTitle: 'Nearby Devices',
+    heroSub: 'Direct WebRTC file sharing across Android, Windows, macOS, and Linux over the same Wi-Fi or Hotspot.',
+    roomLabel: 'Room code',
+    radarEmpty: 'Connect another device to the same Wi-Fi or Hotspot and scan the QR code.',
+    connectedPeersLabel: 'Available Devices',
+    networkDetecting: 'LAN / Hotspot',
+    copyBtn: 'Copy',
+    showQrBtn: 'Show QR',
+    iceLanOnly: 'Offline LAN Mode',
+    iceWithStun: 'LAN + STUN Mode',
+    transferTitle: 'Send Files & Text',
+    selectPeerHint: 'Select a device to send',
+    sendingTo: 'Sending to:',
+    allPeersReady: 'Device connected',
+    installApp: 'Install App',
+    tabFiles: 'Files',
+    tabText: 'Text / Link',
+    dropTitle: 'Drop files here or tap to browse',
+    dropHint: 'Photos, videos, APKs, PDFs, ZIPs — no size limit • Encrypted P2P',
+    pickFilesBtn: 'Select Files',
+    pickFolderBtn: 'Select Folder',
+    textShareLabel: 'Message, link, or clipboard text',
+    textSharePlaceholder: 'Type or paste any link, OTP, note, or snippet…',
+    pasteBtn: 'Paste',
+    sendTextBtn: 'Send Text',
+    activeTransfers: 'Active Transfers',
+    historyTitle: 'History & Received',
+    clearHistory: 'Clear',
+    historyEmpty: 'No files or messages transferred yet.',
+    connectDialogTitle: 'Connect via Wi-Fi / Hotspot',
+    qrLoading: 'Generating QR…',
+    selectInterface: 'Choose network interface',
+    joinUrlLabel: 'Join link (open in another device’s browser)',
+    hotspotTip: 'No internet needed! Turn on a Hotspot on any phone or laptop, connect the other device to it, and scan the QR code above.',
+    guideAndroid: 'Scan QR with Camera → Open in Chrome → "Add to Home screen" to install as an app.',
+    guideWindows: 'Join the same Wi-Fi/Hotspot and open the URL in Edge/Chrome (allow port 3456 in Firewall if prompted).',
+    guideMac: 'Open the URL in Safari or Chrome for instant AirDrop-style P2P sharing.',
+    guideLinux: 'Open the URL in Firefox/Chrome or run ./start-linux-mac.sh in Terminal.',
+    incomingTitle: 'Incoming File Transfer',
+    autoAcceptThis: 'Auto-accept from this device for this session',
+    declineBtn: 'Decline',
+    acceptBtn: 'Accept',
+    settingsTitle: 'Settings',
+    settingDeviceName: 'Your device name',
+    settingIceMode: 'WebRTC connection mode',
+    iceOptionLan: 'LAN / Hotspot Only (100% offline, fastest)',
+    iceOptionStun: 'LAN + STUN (with internet for cross-network)',
+    settingChunkSize: 'Transfer chunk size',
+    settingTheme: 'Theme',
+    themeSystem: 'System',
+    themeLight: 'Light',
+    themeDark: 'Dark',
+    settingAutoAccept: 'Auto-accept incoming files without asking',
+    settingSound: 'Play subtle chime when transfer finishes',
+    cancelBtn: 'Cancel',
+    saveBtn: 'Save',
+    manualTitle: 'Direct P2P Pairing (Serverless)',
+    manualIntro: 'If WebSocket signaling is unavailable, two devices can exchange Offer/Answer codes directly over WebRTC.',
+    manualStep1: '1. Sender (Create Offer)',
+    createOfferBtn: 'Generate Offer Code',
+    manualStep2: '2. Receiver (Paste Offer & Create Answer)',
+    acceptOfferBtn: 'Generate Answer Code',
+    manualStep3: '3. Sender (Paste Answer & Connect)',
+    connectPeerBtn: 'Connect',
+    copied: 'Copied',
+    copyFailed: 'Copy failed',
+    sent: 'Sent',
+    received: 'Received',
+    download: 'Download',
+    verified: 'CRC Verified',
+    mismatch: 'Checksum mismatch',
+    cancelled: 'Cancelled',
+    waitingApproval: 'Waiting for approval…',
+    connectingPeer: 'Connecting P2P…',
+    noPeerSelectedToast: 'Select a device on the radar first!',
+    textEmptyToast: 'Please enter some text to send.',
+    textSentToast: 'Text sent!',
+    textReceivedToast: 'New message received!',
+    declinedToast: 'Recipient declined the transfer.',
+    settingsSavedToast: 'Settings saved.',
+    roomJoinedToast: 'Switched room to:',
+    fileSavedToast: 'File received:',
+    manualConnected: 'Direct P2P connected! Ready to share files.',
+    manualError: 'Invalid code. Please paste the complete Offer/Answer code.',
+    manualGathering: 'Gathering ICE candidates…',
+    directPeerName: 'Direct P2P Device',
+    filesCount: 'files',
+    totalSize: 'total',
+    openLink: 'Open link',
+    statusOnlineCount: 'devices online',
+    peerDisconnected: 'Device disconnected.',
+    transferFailed: 'Transfer failed.',
+    rtcStateConnected: 'P2P Ready',
+    rtcStateConnecting: 'Connecting…',
+    rtcStateIdle: 'Available',
+  },
+};
+
+let currentLang = 'hi';
+
+export function initLanguage() {
+  try {
+    const saved = localStorage.getItem('dropbeam-lang');
+    if (saved === 'hi' || saved === 'en') {
+      currentLang = saved;
+    }
+  } catch {}
+  document.documentElement.lang = currentLang;
+  return currentLang;
+}
+
+export function getLang() {
+  return currentLang;
+}
+
+export function setLang(lang) {
+  currentLang = lang === 'en' ? 'en' : 'hi';
+  document.documentElement.lang = currentLang;
+  try {
+    localStorage.setItem('dropbeam-lang', currentLang);
+  } catch {}
+  applyTranslations();
+}
+
+export function t(key) {
+  return STRINGS[currentLang]?.[key] ?? STRINGS.en[key] ?? key;
+}
+
+export function applyTranslations() {
+  for (const el of document.querySelectorAll('[data-i18n]')) {
+    const key = el.getAttribute('data-i18n');
+    if (key) el.textContent = t(key);
+  }
+  for (const el of document.querySelectorAll('[data-i18n-placeholder]')) {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (key) el.setAttribute('placeholder', t(key));
+  }
+  const toggleLabel = document.getElementById('lang-toggle-label');
+  if (toggleLabel) {
+    toggleLabel.textContent = currentLang === 'hi' ? 'EN' : 'हिं';
+  }
+}

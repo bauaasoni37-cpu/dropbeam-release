@@ -1,0 +1,8 @@
+node_modules/
+.certs/
+android/build/
+dist/
+DropBeam.apk
+*.keystore
+*.log
+.DS_Store

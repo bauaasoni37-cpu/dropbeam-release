@@ -1,0 +1,20 @@
+{
+  "name": "dropbeam",
+  "version": "1.0.0",
+  "description": "Cross-platform WebRTC file sharing over Wi-Fi & Hotspot (Android, Linux, Windows, macOS)",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "start:https": "node server.js --https",
+    "dev": "node --watch server.js",
+    "test": "node test-smoke.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  }
+}

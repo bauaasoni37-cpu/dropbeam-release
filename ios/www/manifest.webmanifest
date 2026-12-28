@@ -1,0 +1,19 @@
+{
+  "name": "DropBeam — Wi-Fi & Hotspot File Share",
+  "short_name": "DropBeam",
+  "description": "Fast, offline-first WebRTC file sharing over Wi-Fi and Hotspot across Android, Windows, macOS, and Linux.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F7F4",
+  "theme_color": "#0F766E",
+  "orientation": "any",
+  "categories": ["utilities", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
