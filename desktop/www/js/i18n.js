@@ -207,7 +207,7 @@ const STRINGS = {
   },
 };
 
-let currentLang = 'hi';
+let currentLang = 'en';
 
 export function initLanguage() {
   try {
@@ -225,7 +225,7 @@ export function getLang() {
 }
 
 export function setLang(lang) {
-  currentLang = lang === 'en' ? 'en' : 'hi';
+  currentLang = lang === 'hi' ? 'hi' : 'en';
   document.documentElement.lang = currentLang;
   try {
     localStorage.setItem('dropbeam-lang', currentLang);
@@ -248,6 +248,6 @@ export function applyTranslations() {
   }
   const toggleLabel = document.getElementById('lang-toggle-label');
   if (toggleLabel) {
-    toggleLabel.textContent = currentLang === 'hi' ? 'EN' : 'हिं';
+    toggleLabel.textContent = currentLang === 'en' ? 'हिं' : 'EN';
   }
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dropbeam-shell-v4';
+const CACHE_NAME = 'dropbeam-shell-v5';
 const APP_SHELL = [
   '/',
   '/index.html',
