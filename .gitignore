@@ -1,4 +1,8 @@
 node_modules/
+mobile-expo/node_modules/
+mobile-expo/android/
+mobile-expo/ios/
+mobile-expo/.expo/
 .certs/
 android/build/
 dist/

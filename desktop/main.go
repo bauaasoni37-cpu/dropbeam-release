@@ -631,8 +631,52 @@ func main() {
 		log.Fatal(err)
 	}
 
+	blobDir := filepath.Join(os.TempDir(), "dropbeam_blobs")
+	_ = os.MkdirAll(blobDir, 0700)
+	var blobMu sync.Mutex
+	blobFiles := make(map[string]string)
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", handleWS)
+	mux.HandleFunc("/api/blob/", func(w http.ResponseWriter, r *http.Request) {
+		rawID := strings.TrimPrefix(r.URL.Path, "/api/blob/")
+		blobID := roomSanitizeRe.ReplaceAllString(strings.ToLower(rawID), "")
+		if blobID == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "missing-id"})
+			return
+		}
+		switch r.Method {
+		case http.MethodPost:
+			dest := filepath.Join(blobDir, blobID+".bin")
+			f, err := os.Create(dest)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "create-failed"})
+				return
+			}
+			n, copyErr := io.Copy(f, r.Body)
+			_ = f.Close()
+			if copyErr != nil {
+				_ = os.Remove(dest)
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "write-failed"})
+				return
+			}
+			blobMu.Lock()
+			blobFiles[blobID] = dest
+			blobMu.Unlock()
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "size": n})
+		case http.MethodGet:
+			blobMu.Lock()
+			dest, ok := blobFiles[blobID]
+			blobMu.Unlock()
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			http.ServeFile(w, r, dest)
+		default:
+			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		}
+	})
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":    true,
