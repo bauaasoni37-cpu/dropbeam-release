@@ -71,6 +71,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
@@ -87,15 +89,7 @@ jobs:
           else
             gh release create "$TAG" release-assets/* \
               --title "DropBeam ${TAG#dropbeam-} — Android, Linux, Windows, macOS & iOS" \
-              --notes "Cross-platform offline-first WebRTC file sharing over Wi-Fi & Hotspot (default language: English, with optional Hindi toggle).
-
-Works across **Android ↔ Android**, **Android ↔ iOS**, **Android ↔ PC/Mac/Linux**, and **Desktop ↔ Desktop**!
-
-- **Android (7.0–15):** \`DropBeam.apk\` (signed v2+v3, built-in Hotspot server, saves to \`Downloads/DropBeam/\`)
-- **Linux:** \`DropBeam-linux-amd64\`, \`DropBeam-linux-arm64\`
-- **Windows:** \`DropBeam-windows-amd64.exe\`, \`DropBeam-windows-arm64.exe\`
-- **macOS:** \`DropBeam-macos-arm64\` (Apple Silicon), \`DropBeam-macos-amd64\` (Intel)
-- **iOS:** \`DropBeam-unsigned.ipa\` (sideload via AltStore/Sideloadly) & \`DropBeam-iOS-Source.zip\` (attached automatically once macOS runner completes)"
+              --notes-file README.md
           fi
 
   build-ios:

@@ -3,6 +3,7 @@ node_modules/
 android/build/
 dist/
 DropBeam.apk
+*.idsig
 *.keystore
 *.log
 .DS_Store
